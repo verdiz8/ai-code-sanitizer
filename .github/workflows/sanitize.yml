@@ -1,0 +1,110 @@
+name: AI Code Sanitizer
+
+on:
+  pull_request:
+    paths:
+      - '**.ts'
+      - '**.tsx'
+      - '**.js'
+      - '**.jsx'
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - '**.ts'
+      - '**.tsx'
+      - '**.js'
+      - '**.jsx'
+
+permissions:
+  contents: read
+  pull-requests: write
+  checks: write
+
+jobs:
+  sanitize:
+    name: Sanitize AI-Generated Code
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Needed for diff-aware mode
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Run sanitizer (diff-aware)
+        run: |
+          npx ai-code-sanitizer \
+            --files "src/**/*.ts" "src/**/*.tsx" \
+            --diff-aware \
+            --diff-base "origin/${{ github.base_ref || github.event.repository.default_branch }}" \
+            --format github-annotation \
+            --min-severity warning \
+            --max-findings 500
+
+      - name: Generate markdown report
+        if: always()
+        run: |
+          npx ai-code-sanitizer \
+            --files "src/**/*.ts" "src/**/*.tsx" \
+            --diff-aware \
+            --diff-base "origin/${{ github.base_ref || github.event.repository.default_branch }}" \
+            --format markdown \
+            --output .report/sanitizer-report.md \
+            --min-severity info
+
+      - name: Comment PR
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            const reportPath = '.report/sanitizer-report.md';
+            if (!fs.existsSync(reportPath)) {
+              console.log('No report file found — skipping PR comment.');
+              return;
+            }
+
+            const report = fs.readFileSync(reportPath, 'utf-8');
+
+            // Find existing sanitizer comment to update it
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+
+            const botComment = comments.find(
+              c => c.user.type === 'Bot' && c.body?.includes('AI Code Sanitizer Report')
+            );
+
+            if (botComment) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: botComment.id,
+                body: report,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body: report,
+              });
+            }
