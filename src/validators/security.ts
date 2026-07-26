@@ -33,12 +33,12 @@ const SECURITY_PATTERNS: SecurityPattern[] = [
   },
   {
     id: 'no-hardcoded-aws-secret',
-    label: 'Hardcoded AWS secret key',
+    label: 'Potential hardcoded AWS secret key',
     regex: /(?<![A-Za-z0-9/+=])[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])/,
-    message: 'Potential AWS secret access key found in source code.',
+    message: 'A 40-character base64 string was found — this matches the format of an AWS secret access key. May be a false positive (hash, encoded data, etc).',
     suggestion:
-      'Never commit secrets. Use environment variables or a secrets manager. Rotate this key immediately.',
-    severity: 'error',
+      'Verify whether this is a secret. If it is: move to environment variables or a secrets manager and rotate immediately. If it is not, add an inline comment to suppress this warning.',
+    severity: 'warning',
   },
   {
     id: 'no-hardcoded-github-token',

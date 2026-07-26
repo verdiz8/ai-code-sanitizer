@@ -10,7 +10,7 @@
 
 // BAD: Hardcoded AWS key (should trigger no-hardcoded-aws-key)
 const awsConfig = {
-  accessKeyId: 'AKIA1234567890ABCDE',
+  accessKeyId: 'AKIA1234567890ABCDEF',
   region: 'us-east-1',
 };
 
